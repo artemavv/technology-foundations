@@ -136,6 +136,10 @@ const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX user_passed_chrono ON user_passed(chrono_id);
   `,
+  // 8: competition points an exam run earned (3, 2 or 1 per exactly answered chrono, by speed)
+  `
+  ALTER TABLE training_runs ADD COLUMN points INTEGER NOT NULL DEFAULT 0;
+  `,
 ]
 
 // better-sqlite3 is loaded here, not at the top, so `vite build` and the rest of

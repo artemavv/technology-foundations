@@ -5,7 +5,9 @@
 //                                            { mode: 'exam' } starts an exam instead: the chronos the user has memorized and not
 //                                            passed yet (at most 50, the newest), 400 with code 'no_exam' when there are fewer than 5.
 //                                            In an exam the server grades the answers itself ({ value, unit } or { timeout });
-//                                            each chrono answered correctly is passed for good and earns a competition point.
+//                                            there is no time limit; each chrono answered exactly (not just within the tolerance)
+//                                            is passed for good and earns 3 competition points if answered within EXAM_FAST_MS,
+//                                            2 within EXAM_MID_MS, otherwise 1, by the answer's responseMs.
 //   POST /api/training/runs/:id/answers      user: { answers: [{ seq, chronoId, correct, responseMs?, answer? }] }
 //                                            or { seq, chronoId, skipped: true } when the answer was only shown:
 //                                            kept, but neither correct nor incorrect (not in total, correct or stats)
@@ -14,7 +16,7 @@
 //   GET  /api/me/stats                       user: totals over finished runs, per chrono
 import { parseJsonBody, rateLimiter, send } from './http.js'
 import { cardMap, examIds, userChronos } from './chronosApi.js'
-import { EXAM_MIN, UNITS, isClose, toMya } from '../src/training.js'
+import { EXAM_MIN, UNITS, isExact, pointsForTime, toMya } from '../src/training.js'
 
 const MAX_ANSWERS = 500 // per run
 const MAX_ANSWER_TEXT = 1000
@@ -34,6 +36,7 @@ const runJson = (r) => ({
   correct: r.correct,
   skipped: r.skipped,
   durationMs: r.duration_ms,
+  points: r.points, // competition points the run earned (exams)
 })
 
 // Validated rows to store, or { error }. A chrono must be global or the user's own.
@@ -95,13 +98,14 @@ function gradeExam(db, run, chronosById, rows) {
     const unit = given?.unit
     const valid = Number.isFinite(given?.value) && given.value > 0 && (UNITS.includes(unit) || unit === 'Ya')
     const chrono = chronosById.get(row.chronoId)
-    out.push({ ...row, correct: Boolean(valid && chrono && isClose(toMya(given.value, unit), chrono.mya)) })
+    out.push({ ...row, correct: Boolean(valid && chrono && isExact(toMya(given.value, unit), chrono.mya)) })
   }
   return { value: out }
 }
 
-// Each chrono answered correctly in an exam, and memorized, is passed once, for one competition point.
-function awardPasses(db, userId, rows) {
+// Each chrono answered exactly in an exam, and memorized, is passed once, for 1 to 3 competition
+// points by how fast the answer came (a missing responseMs counts as slow).
+function awardPasses(db, userId, runId, rows) {
   const now = Date.now()
   for (const a of rows) {
     if (!a.correct || a.skipped) continue
@@ -109,7 +113,10 @@ function awardPasses(db, userId, rows) {
     const { changes } = db
       .prepare('INSERT OR IGNORE INTO user_passed (user_id, chrono_id, passed_at) VALUES (?, ?, ?)')
       .run(userId, a.chronoId, now)
-    if (changes) db.prepare('UPDATE users SET competition_points = competition_points + 1 WHERE id = ?').run(userId)
+    if (!changes) continue
+    const points = pointsForTime(a.responseMs ?? Infinity)
+    db.prepare('UPDATE users SET competition_points = competition_points + ? WHERE id = ?').run(points, userId)
+    db.prepare('UPDATE training_runs SET points = points + ? WHERE id = ?').run(points, runId)
   }
 }
 
@@ -195,7 +202,7 @@ export async function trainingRoutes(ctx, req, res, url) {
     }
     db.transaction(() => {
       saveAnswers(db, run.id, graded.value)
-      if (run.mode === 'exam') awardPasses(db, user.id, graded.value)
+      if (run.mode === 'exam') awardPasses(db, user.id, run.id, graded.value)
     })()
     send(res, 204)
     return true
@@ -222,7 +229,7 @@ export async function trainingRoutes(ctx, req, res, url) {
     const now = Date.now()
     db.transaction(() => {
       saveAnswers(db, run.id, rows)
-      if (run.mode === 'exam') awardPasses(db, user.id, rows)
+      if (run.mode === 'exam') awardPasses(db, user.id, run.id, rows)
       const sum = db
         .prepare(
           `SELECT COALESCE(SUM(skipped = 0), 0) total, COALESCE(SUM(correct), 0) correct, COALESCE(SUM(skipped), 0) skipped

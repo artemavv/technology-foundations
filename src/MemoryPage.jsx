@@ -4,11 +4,10 @@
 // browser (memoryStore.js) and holds global chronos only. With `mine` (the My chronos page) only the user's own memory
 // line is listed: the chronos they put on it plus their own.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, logout, useUser } from './auth.js'
+import { api, useUser } from './auth.js'
 import AdminChronoForm from './components/AdminChronoForm.jsx'
-import AdminNav from './components/AdminNav.jsx'
 import CardModal from './components/CardModal.jsx'
-import SiteHeading from './components/SiteHeading.jsx'
+import MemoryHeader from './components/MemoryHeader.jsx'
 import ChronoModal from './components/ChronoModal.jsx'
 import ExamInfoModal from './components/ExamInfoModal.jsx'
 import { useLang } from './i18n.jsx'
@@ -318,29 +317,7 @@ export default function MemoryPage({ mine = false }) {
   if (loading) return <p className="loading">{t('loading')}</p>
   return (
     <div className="tr-page memory-page">
-      <header className="tr-header">
-        <SiteHeading sub={mine ? t('myChronos') : undefined} />
-        {user?.isAdmin && <AdminNav />}
-        <div className={`memory-account${user ? '' : ' memory-guest'}`}>
-          <a className="memory-profile" href={`/players.html?lang=${lang}`}>
-            {t('playersTitle')}
-          </a>
-          {user ? (
-            <>
-              <a className="memory-profile" href={`/profile.html?lang=${lang}`} title={t('profileTitle')}>
-                @{user.nickname ?? user.login}
-              </a>
-              <button type="button" onClick={() => logout().then(() => window.location.assign('/login.html'))}>
-                {t('accountLogOut')}
-              </button>
-            </>
-          ) : (
-            <a className="memory-login" href={`/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}>
-              {t('accountLogIn')}
-            </a>
-          )}
-        </div>
-      </header>
+      <MemoryHeader sub={mine ? t('myChronos') : undefined} />
       {!mine && <p className="memory-note">{t('memoryIntro')}</p>}
       <div className="memory-toolbar">
         <a
@@ -357,14 +334,14 @@ export default function MemoryPage({ mine = false }) {
         {mine && <span className="memory-toolbar-break" aria-hidden="true" />}
         {mine &&
           (data && trainCount > 0 ? (
-            <a className="memory-train-btn" href={`/train.html?lang=${lang}`}>
+            <a className="memory-train-btn memory-start-btn" href={`/train.html?lang=${lang}`}>
               {t('trainStart')}
             </a>
           ) : (
             // nothing to train on: a disabled button, and the tooltip says why
             <button
               type="button"
-              className="memory-train-btn"
+              className="memory-train-btn memory-start-btn"
               disabled
               title={data ? t(mineCount === 0 ? 'memoryTrainEmpty' : 'memoryTrainAllKnown') : undefined}
             >
@@ -373,21 +350,34 @@ export default function MemoryPage({ mine = false }) {
           ))}
         {mine && (
           // the exam is for accounts (its points and passed chronos live on the server): a guest's
-          // button only opens the popup, which says so, as does one with too few memorized chronos
-          user && data && examCount >= EXAM_MIN ? (
-            <a className="memory-train-btn memory-exam-btn" href={`/train.html?mode=exam&lang=${lang}`}>
-              {t('examButton', examCount)}
-            </a>
-          ) : (
+          // button only opens the popup, which says so, as does one with too few memorized chronos;
+          // the (?) button next to it opens the same popup, with the rules
+          <div className="memory-exam-group">
+            {user && data && examCount >= EXAM_MIN ? (
+              <a className="memory-train-btn memory-exam-btn" href={`/train.html?mode=exam&lang=${lang}`}>
+                {t('examButton', examCount)}
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="memory-train-btn memory-exam-btn memory-exam-inactive"
+                aria-haspopup="dialog"
+                onClick={() => setExamInfo(true)}
+              >
+                {t('examButton', examCount)}
+              </button>
+            )}
             <button
               type="button"
-              className="memory-train-btn memory-exam-btn memory-exam-inactive"
+              className="memory-help-btn"
               aria-haspopup="dialog"
+              aria-label={t('examRulesTitle')}
+              title={t('examRulesTitle')}
               onClick={() => setExamInfo(true)}
             >
-              {t('examButton', examCount)}
+              ?
             </button>
-          )
+          </div>
         )}
       </div>
       {!user && (
@@ -449,7 +439,7 @@ export default function MemoryPage({ mine = false }) {
           }
         />
       )}
-      {examInfo && <ExamInfoModal guest={!user} onClose={() => setExamInfo(false)} />}
+      {examInfo && <ExamInfoModal guest={!user} enough={Boolean(user && data && examCount >= EXAM_MIN)} onClose={() => setExamInfo(false)} />}
       {shownCard && <CardModal card={shownCard} onClose={() => setShownCard(null)} />}
       {modal && <ChronoModal chrono={modal.chrono} onSaved={saved} onClose={() => setModal(null)} />}
     </div>

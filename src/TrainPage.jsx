@@ -5,16 +5,16 @@
 // Every answer is recorded in a training run (server/trainingApi.js, or the browser's
 // storage for a visitor without an account: memoryStore.js), which is finished at the
 // end or with the Finish button, so each run updates the statistics.
-// With ?mode=exam it is an exam instead: only the memorized chronos that are not passed yet, at
-// most EXAM_MS for each question (an answer typed by then is checked, otherwise the question is
-// lost), no showing answers, no marking as known. A correct answer passes the chrono and earns
-// a competition point; the server grades the answers (server/trainingApi.js).
+// With ?mode=exam it is an exam instead: only the memorized chronos that are not passed yet, no
+// time limit but a running timer, no showing answers, no marking as known. Only an exact answer
+// is correct; it passes the chrono and earns 3, 2 or 1 competition points by how fast it came
+// (pointsForTime); the server grades the answers (server/trainingApi.js).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUser } from './auth.js'
 import SiteHeading from './components/SiteHeading.jsx'
 import { useLang } from './i18n.jsx'
 import { storeFor } from './memoryStore.js'
-import { AUTO_NEXT_MS, EXAM_MIN, EXAM_MS, TOLERANCE, UNITS, YEARS_ABOVE, cleanNumber, isClose, isExact, shuffle, toMya } from './training.js'
+import { AUTO_NEXT_MS, EXAM_FAST_MS, EXAM_MID_MS, EXAM_MIN, TOLERANCE, UNITS, YEARS_ABOVE, cleanNumber, isClose, isExact, pointsForTime, shuffle, toMya } from './training.js'
 
 export default function TrainPage() {
   const { t, lang, pick } = useLang()
@@ -85,21 +85,24 @@ export default function TrainPage() {
     const skipped = value === ''
     if (exam && skipped) return // no showing the answer in an exam
     if (!skipped && !valid) return
-    const correct = !skipped && isClose(toMya(number, usedUnit), current.mya)
-    const exact = correct && isExact(toMya(number, usedUnit), current.mya)
+    const close = !skipped && isClose(toMya(number, usedUnit), current.mya)
+    const exact = close && isExact(toMya(number, usedUnit), current.mya)
+    const correct = exam ? exact : close // an exam accepts nothing but the exact date
+    const near = exam && close && !exact // right to within the tolerance, which an exam does not count
+    const responseMs = Date.now() - shownAt.current
     // "X years ago" typed where the answer is X BC: the two differ by 2000, a common slip
     const bcSlip = !correct && !skipped && years && isClose(toMya(number, 'BC'), current.mya)
     // the number would have been right with another unit (Mya typed where it is Kya)
     const scaleSlip =
       !correct && !skipped && !years && UNITS.find((u) => u !== unit && isClose(toMya(number, u), current.mya))
-    setResult({ correct, exact, skipped, bcSlip, scaleSlip, number, given: skipped ? null : `${number} ${years ? t('trainYearsAgo') : unit}` })
+    setResult({ correct, exact, near, skipped, bcSlip, scaleSlip, number, points: exam && correct ? pointsForTime(responseMs) : 0, given: skipped ? null : `${number} ${years ? t('trainYearsAgo') : unit}` })
     setAnswered((n) => n + 1)
     const answer = {
       seq: index,
       chronoId: current.id,
       correct,
       skipped,
-      responseMs: Date.now() - shownAt.current,
+      responseMs,
       answer: skipped ? { skipped: true } : { value: number, unit: usedUnit },
     }
     saving.current = saving.current
@@ -107,36 +110,20 @@ export default function TrainPage() {
       .catch((err) => setError(err.message))
   }
 
-  // exam: the time for this question is up. What is typed counts; an empty field loses the question.
-  const timeUp = () => {
-    if (value !== '' && valid) return check()
-    setResult({ timeout: true, correct: false })
-    setAnswered((n) => n + 1)
-    const answer = {
-      seq: index,
-      chronoId: current.id,
-      correct: false,
-      skipped: false,
-      responseMs: EXAM_MS,
-      answer: { timeout: true },
-    }
-    saving.current = saving.current
-      .then(() => store.saveAnswer(run, answer))
-      .catch((err) => setError(err.message))
-  }
-  const timeUpRef = useRef(timeUp)
-  timeUpRef.current = timeUp // always the latest, with the current value of the field
-  const [secondsLeft, setSecondsLeft] = useState(EXAM_MS / 1000)
+  // exam: the points an exact answer would earn now; it drops as the time since the question
+  // appeared passes EXAM_FAST_MS and EXAM_MID_MS, and never ends the question
+  const [tier, setTier] = useState(3)
   useEffect(() => {
     if (!exam || !run || summary || result) return
-    const deadline = Date.now() + EXAM_MS
-    setSecondsLeft(EXAM_MS / 1000)
-    const tick = setInterval(() => setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 200)
-    const timer = setTimeout(() => timeUpRef.current(), EXAM_MS)
-    return () => {
-      clearTimeout(timer)
-      clearInterval(tick)
-    }
+    const age = Date.now() - shownAt.current
+    setTier(pointsForTime(age))
+    const timers = [
+      [EXAM_FAST_MS, 2],
+      [EXAM_MID_MS, 1],
+    ]
+      .filter(([ms]) => ms > age)
+      .map(([ms, points]) => setTimeout(() => setTier(points), ms - age))
+    return () => timers.forEach(clearTimeout)
   }, [exam, run, index, summary, result])
 
   const finish = async () => {
@@ -162,7 +149,7 @@ export default function TrainPage() {
   // a correct answer, or a shown one, moves on by itself (not past the last question:
   // finishing ends the run); pressing Next or Finish first changes `result`, `index` or
   // `summary`, which cancels the timer
-  const autoNext = Boolean(result?.correct || result?.skipped || result?.timeout) && !isLast && !summary
+  const autoNext = Boolean(result?.correct || result?.skipped) && !isLast && !summary
   useEffect(() => {
     if (!autoNext) return
     const timer = setTimeout(next, AUTO_NEXT_MS)
@@ -244,7 +231,7 @@ export default function TrainPage() {
         <div className="train-box" role="status">
           <h2 className="train-title">{t(exam ? 'examDone' : 'trainDone')}</h2>
           {exam && <p className="train-score">{t('examScore', summary.correct, summary.total)}</p>}
-          {exam && summary.correct > 0 && <p className="train-skipped">{t('examPoints', summary.correct)}</p>}
+          {exam && summary.points > 0 && <p className="train-skipped">{t('examPoints', summary.points)}</p>}
           {!exam && summary.total > 0 && <p className="train-score">{t('trainScore', summary.correct, summary.total)}</p>}
           {!exam && summary.skipped > 0 && <p className="train-skipped">{t('trainSkippedCount', summary.skipped)}</p>}
           {!exam && summary.total === 0 && summary.skipped === 0 && <p className="train-skipped">{t('trainNoAnswers')}</p>}
@@ -258,22 +245,26 @@ export default function TrainPage() {
                 {t('trainAgain')}
               </button>
             )}
-            <a href={`/memory.html?lang=${lang}`}>{t('trainToChronos')}</a>
+            {!exam && <a href={`/my-chronos.html?lang=${lang}`}>{t('myChronos')}</a>}
           </div>
         </div>
       )}
       {run && !summary && (
         <form className="train-box" onSubmit={submit}>
           <p className="train-progress">{t('trainProgress', index + 1, run.chronos.length)}</p>
+          {/* exam: the points by speed; the one an exact answer earns now (or earned) is marked */}
           {exam && (
-            <>
-              <p className="exam-left" aria-hidden="true">
-                {result ? '\u00a0' : t('examSecondsLeft', secondsLeft)}
-              </p>
-              <div className="exam-timer" aria-hidden="true">
-                {!result && <div key={index} className="exam-timer-bar" style={{ '--exam-ms': `${EXAM_MS}ms` }} />}
-              </div>
-            </>
+            <ul className="exam-tiers">
+              {[
+                [3, t('examTierFast', EXAM_FAST_MS / 1000)],
+                [2, t('examTierMid', EXAM_MID_MS / 1000)],
+                [1, t('examTierSlow')],
+              ].map(([points, text]) => (
+                <li key={points} className={`exam-pts-${points}${points === (result ? result.points : tier) ? ' active' : ''}`}>
+                  {text}
+                </li>
+              ))}
+            </ul>
           )}
           <h2 className="train-title">{current.personal ? current.title : pick(current.title)}</h2>
           <div className="train-answer">
@@ -315,12 +306,13 @@ export default function TrainPage() {
           </div>
           {result && (
             <div
-              className={`train-result ${result.timeout ? 'train-bad' : result.correct ? 'train-ok' : result.skipped ? 'train-skip' : result.scaleSlip ? 'train-almost' : 'train-bad'}`}
+              className={`train-result ${result.correct ? 'train-ok' : result.skipped ? 'train-skip' : result.scaleSlip && !exam ? 'train-almost' : 'train-bad'}`}
               role="status"
             >
-              <strong>{t(result.timeout ? 'examTimeUp' : result.skipped ? 'trainSkipped' : result.correct ? (result.exact ? 'trainCorrect' : 'trainAlmost') : result.scaleSlip ? 'trainAlmost' : 'trainWrong')}</strong>
+              <strong>{t(result.skipped ? 'trainSkipped' : result.correct ? (result.exact ? 'trainCorrect' : 'trainAlmost') : result.near ? 'examNotExact' : result.scaleSlip && !exam ? 'trainAlmost' : 'trainWrong')}</strong>
               <span>{t('trainRightAnswer', current.time)}</span>
-              {!result.skipped && !result.timeout && <span>{t('trainYourAnswer', result.given)}</span>}
+              {!result.skipped && <span>{t('trainYourAnswer', result.given)}</span>}
+              {result.points > 0 && <span>{t('examPoints', result.points)}</span>}
               {result.scaleSlip && (
                 <span className="train-note">{t('trainScaleNote', result.number, result.scaleSlip)}</span>
               )}
@@ -346,7 +338,7 @@ export default function TrainPage() {
             </button>
           )}
           <p className="edit-hint">{t('trainHint', Math.round(TOLERANCE * 100))}</p>
-          <p className="edit-hint">{exam ? t('examHint', EXAM_MS / 1000) : t('trainSkipHint')}</p>
+          {!exam && <p className="edit-hint">{t('trainSkipHint')}</p>}
           {!exam && answered > 0 && !(isLast && result) && (
             <div className="train-buttons">
               <button type="button" onClick={finish} disabled={busy}>

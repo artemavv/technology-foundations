@@ -1391,7 +1391,7 @@ body,
   align-items: stretch; /* the big buttons are all as tall as the tallest */
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
+  padding: 12px 0 30px;
 }
 /* Training: the big button on the right of the toolbar (My chronos / All chronos, a blue twin, is on the left) */
 .memory-toolbar .memory-train-btn,
@@ -1423,20 +1423,57 @@ body,
   background: #76c862;
 }
 .memory-toolbar .memory-mine-btn {
-  background: #2563eb;
+  background: #5f8df3;
 }
 .memory-toolbar .memory-mine-btn:hover {
-  background: #1d4ed8;
+  background: #4a7be6;
 }
 .memory-toolbar .memory-train-btn:hover:not(:disabled):not(.memory-mine-btn) {
   background: #111827;
 }
+.memory-toolbar .memory-add-btn,
+.memory-toolbar .memory-mine-btn,
+.memory-toolbar .memory-start-btn,
+.memory-toolbar .memory-exam-btn,
+.memory-toolbar .memory-help-btn {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.memory-toolbar .memory-start-btn {
+  background: #806a95;
+}
+.memory-toolbar .memory-train-btn.memory-start-btn:hover:not(:disabled) {
+  background: #6f5b82;
+}
 .memory-toolbar .memory-exam-btn {
   background: #166534;
 }
-/* next to Start training, at the right end (it needs the specificity to beat Start's auto margin) */
+/* Exam and the (?) rules button: one item of the toolbar, as wide as a big button; next to Start training, at the right end */
+.memory-exam-group {
+  display: flex;
+  gap: 12px;
+}
+/* 30% narrower than the other big buttons; it needs the specificity to beat Start's auto margin */
 .memory-toolbar .memory-train-btn.memory-exam-btn {
+  flex: 1;
+  min-width: 154px;
   margin-left: 0;
+}
+.memory-toolbar .memory-help-btn {
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #7b7b7b;
+  color: #fff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.memory-toolbar .memory-help-btn:hover {
+  background: #6a6a6a;
 }
 .memory-toolbar .memory-train-btn:hover:not(:disabled).memory-exam-btn {
   background: #14532d;
@@ -1461,7 +1498,7 @@ body,
   .memory-toolbar .memory-train-btn:not(.memory-mine-btn) {
     margin-left: 0;
   }
-  .memory-toolbar .memory-train-btn.memory-exam-btn {
+  .memory-exam-group {
     margin-left: auto; /* Exam stays at the right end of the second line */
   }
 }
@@ -1475,7 +1512,8 @@ body,
     display: none;
   }
   .memory-page .memory-toolbar > .memory-train-btn,
-  .memory-page .memory-toolbar > .memory-add-btn {
+  .memory-page .memory-toolbar > .memory-add-btn,
+  .memory-page .memory-toolbar > .memory-exam-group {
     width: min(100%, 300px);
     min-width: 0;
     margin: 0;
@@ -1936,35 +1974,17 @@ body,
   text-decoration: none;
   cursor: pointer;
 }
-/* exam: the time left for the question runs out along a bar */
-.exam-left {
+/* exam: the points by speed; the one an exact answer earns now is marked */
+.exam-tiers {
   margin: 0;
-  font-size: 22px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: #9ca3af;
+}
+.exam-tiers li.active {
+  color: #4b5563;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: #6b7280;
-}
-.exam-timer {
-  align-self: stretch; /* the box centres its children, which would leave the bar no width */
-  height: 8px;
-  margin: 0;
-  border-radius: 3px;
-  background: #e5e7eb;
-  overflow: hidden;
-}
-.exam-timer-bar {
-  height: 100%;
-  background: #9ca3af;
-  transform-origin: left;
-  animation: exam-timer var(--exam-ms) linear forwards;
-}
-@keyframes exam-timer {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
 }
 .train-buttons .primary {
   background: #1f2937;
@@ -1998,11 +2018,9 @@ body,
   }
 }
 
-/* known chronos */
-.memory-known .nav-title,
-.memory-known .nav-time {
-  color: #7c8794;
-  font-weight: 400;
+/* known (memorized) chronos: the whole row is green, the text stays as it is */
+.memory-row.memory-known {
+  background: #daffd5;
 }
 .tr-badge-known {
   background: #e5e7eb;
@@ -2188,6 +2206,14 @@ body,
 .players-medal {
   margin-left: 8px;
 }
+.players-subtitle {
+  max-width: 420px;
+  margin: 24px auto 0;
+  font-size: 18px;
+}
+.players-subtitle + .players-table {
+  margin-top: 8px;
+}
 
 /* the Edit card form of a card whose chrono was deleted */
 .edit-chrono-missing {
@@ -2199,6 +2225,9 @@ body,
 /* the exam rules popup */
 .exam-info {
   max-width: 440px;
+}
+.exam-info .exam-info-training {
+  margin: 20px 0 0;
 }
 .exam-info h3 {
   margin: 12px 0 4px;

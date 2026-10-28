@@ -330,7 +330,7 @@ async function run() {
   r = await alice('POST', `/api/training/runs/${exam.id}/answers`, { answers: [{ seq: 0, chronoId: 999999, correct: true }] })
   check('an exam answer for a chrono outside the exam is refused', r.status === 400, r.status)
   // the server grades: the client's "correct" is ignored
-  r = await alice('POST', `/api/training/runs/${exam.id}/answers`, { answers: [{ seq: 0, chronoId: mine.id, correct: false, answer: { value: mineRow.mya, unit: 'Mya' } }] })
+  r = await alice('POST', `/api/training/runs/${exam.id}/answers`, { answers: [{ seq: 0, chronoId: mine.id, correct: false, responseMs: 5000, answer: { value: mineRow.mya, unit: 'Mya' } }] })
   check('a correct exam answer is accepted', r.status === 204, r.status)
   r = await alice('POST', `/api/training/runs/${exam.id}/answers`, { answers: [{ seq: 1, chronoId: personal.id, correct: true, answer: { value: ownRow.mya * 3, unit: 'Mya' } }] })
   check('a wrong exam answer is accepted', r.status === 204, r.status)
@@ -339,13 +339,32 @@ async function run() {
   r = await alice('POST', `/api/training/runs/${exam.id}/finish`, {})
   check('exam: one of two answered correct', r.status === 200 && r.body.total === 2 && r.body.correct === 1, JSON.stringify(r.body))
   r = await anon('GET', '/api/players')
-  check('a passed chrono earned one competition point', r.body.players.find((p) => p.nickname === 'Alice Two')?.competition === 1, JSON.stringify(r.body))
+  check('an exact answer within 7 seconds earned 3 competition points', r.body.players.find((p) => p.nickname === 'Alice Two')?.competition === 3, JSON.stringify(r.body))
   r = await alice('GET', '/api/memory')
   check('the passed chrono is marked, the other is not', r.body.chronos.find((c) => c.id === mine.id).passed === true && r.body.personal.find((c) => c.id === personal.id).passed === false)
   r = await alice('POST', '/api/training/runs', { mode: 'exam' })
   check('the next exam leaves out passed chronos', r.status === 201 && r.body.chronos.length === 5 && !r.body.chronos.some((c) => c.id === mine.id), JSON.stringify(r.body.chronos?.map((c) => c.id)))
-  await alice('POST', `/api/training/runs/${r.body.id}/answers`, { answers: [{ seq: 0, chronoId: personal.id, answer: { timeout: true } }] })
-  await alice('POST', `/api/training/runs/${r.body.id}/finish`, {})
+  const exam2 = r.body.id
+  await alice('POST', `/api/training/runs/${exam2}/answers`, { answers: [{ seq: 0, chronoId: personal.id, answer: { timeout: true } }] })
+  r = await alice('GET', '/api/memory')
+  const mya = (id) => r.body.personal.find((c) => c.id === id).mya
+  const tiers = [
+    // [chrono, answer as a share of the real age, response time, points]
+    [extra[0], 1.01, 1000, 0], // off by 1%: incorrect whatever the time
+    [extra[1], 1, 7000, 3], // within 7 seconds
+    [extra[2], 1, 12000, 2], // within 15 seconds
+    [extra[3], 1, 15001, 1], // slower
+  ]
+  const tierPoints = []
+  for (const [i, [id, share, responseMs]] of tiers.entries()) {
+    await alice('POST', `/api/training/runs/${exam2}/answers`, { answers: [{ seq: i + 1, chronoId: id, correct: true, responseMs, answer: { value: mya(id) * share, unit: 'Mya' } }] })
+    tierPoints.push((await anon('GET', '/api/players')).body.players.find((p) => p.nickname === 'Alice Two').competition)
+  }
+  check('exam points: 0 for a 1% miss, then 3, 2 and 1 by speed', tierPoints.join() === '3,6,8,9', tierPoints.join())
+  r = await alice('POST', `/api/training/runs/${exam2}/finish`, {})
+  check('the run reports the points it earned', r.status === 200 && r.body.points === 6 && r.body.correct === 3, JSON.stringify(r.body))
+  r = await alice('GET', '/api/memory')
+  check('a 1% miss is not passed, an exact answer is', r.body.personal.find((c) => c.id === extra[0]).passed === false && r.body.personal.find((c) => c.id === extra[1]).passed === true)
   r = await alice('GET', '/api/memory')
   check('a timed out question passes nothing; exams add no training stars', r.body.personal.find((c) => c.id === personal.id).passed === false && r.body.chronos.find((c) => c.id === mine.id).correct === starsBefore, JSON.stringify(r.body.chronos.find((c) => c.id === mine.id)))
   await alice('DELETE', `/api/me/known/${extra[0]}`)
@@ -382,6 +401,13 @@ async function run() {
   r = await anon('GET', '/api/players')
   const bobRow = r.body.players.find((p) => p.nickname === 'Bob')
   check('a player starts with 0 points', bobRow?.competition === 0 && bobRow.memory === 0, JSON.stringify(r.body))
+
+  check(
+    'new players: approved in the last 48 hours, nickname only',
+    Array.isArray(r.body.newPlayers) && r.body.newPlayers.some((p) => p.nickname === 'Bob') &&
+      r.body.newPlayers.every((p) => Object.keys(p).join() === 'nickname'),
+    JSON.stringify(r.body),
+  )
 
   // ---- login rate limit ----
   let last

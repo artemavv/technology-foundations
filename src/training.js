@@ -8,12 +8,16 @@ export const YEARS_ABOVE = 2000
 // An answer counts as correct when its age is within this share of the real age.
 export const TOLERANCE = 0.05
 
-// Exam: every question must be answered within this time (ms); an exam covers at most
-// EXAM_MAX chronos, the most recently memorized ones that have not been passed yet, and at
-// least EXAM_MIN.
-export const EXAM_MS = 7000
+// Exam: an exam covers at most EXAM_MAX chronos, the most recently memorized ones that have not
+// been passed yet, and at least EXAM_MIN. There is no time limit for a question, but the time
+// it takes decides the competition points of an exact answer (see pointsForTime).
+export const EXAM_FAST_MS = 7000 // up to this: 3 points
+export const EXAM_MID_MS = 15000 // up to this: 2 points; slower: 1 point
 export const EXAM_MAX = 50
 export const EXAM_MIN = 5 // an exam needs at least this many chronos
+
+// Competition points of an exact exam answer given after `ms`.
+export const pointsForTime = (ms) => (ms <= EXAM_FAST_MS ? 3 : ms <= EXAM_MID_MS ? 2 : 1)
 
 // A correct answer goes on to the next question by itself after this long (ms).
 export const AUTO_NEXT_MS = 2000
