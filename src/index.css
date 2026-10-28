@@ -1578,6 +1578,7 @@ body,
   border: 1px solid #d8dce2;
   border-radius: 6px;
   font-size: 13px;
+  line-height: 2em;
   text-align: center;
   color: #55606e;
 }

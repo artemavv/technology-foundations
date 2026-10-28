@@ -185,7 +185,7 @@ export default function MemoryPage({ mine = false }) {
   const { user, loading } = useUser()
   const [data, setData] = useState(null) // { chronos, personal }
   const [modal, setModal] = useState(null) // null | { chrono? }
-  const [examInfo, setExamInfo] = useState(false) // the exam rules popup
+  const [examInfo, setExamInfo] = useState(null) // the exam popup: 'cause' (why Exam is inactive) or 'rules'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [shownCard, setShownCard] = useState(null)
@@ -230,6 +230,13 @@ export default function MemoryPage({ mine = false }) {
         : 0,
     [data],
   )
+
+  // why the exam may be out of reach: how many chronos are memorized, and how many of those are passed
+  const examCounts = useMemo(() => {
+    if (!data) return null
+    const known = [...data.chronos.filter((c) => c.selected), ...data.personal].filter((c) => c.known)
+    return { memorized: known.length, passed: known.filter((c) => c.passed).length }
+  }, [data])
 
   const setSelected = useCallback((id, selected) => {
     setData((d) => ({ ...d, chronos: d.chronos.map((c) => (c.id === id ? { ...c, selected } : c)) }))
@@ -362,7 +369,7 @@ export default function MemoryPage({ mine = false }) {
                 type="button"
                 className="memory-train-btn memory-exam-btn memory-exam-inactive"
                 aria-haspopup="dialog"
-                onClick={() => setExamInfo(true)}
+                onClick={() => setExamInfo('cause')}
               >
                 {t('examButton', examCount)}
               </button>
@@ -373,7 +380,7 @@ export default function MemoryPage({ mine = false }) {
               aria-haspopup="dialog"
               aria-label={t('examRulesTitle')}
               title={t('examRulesTitle')}
-              onClick={() => setExamInfo(true)}
+              onClick={() => setExamInfo('rules')}
             >
               ?
             </button>
@@ -439,7 +446,7 @@ export default function MemoryPage({ mine = false }) {
           }
         />
       )}
-      {examInfo && <ExamInfoModal guest={!user} enough={Boolean(user && data && examCount >= EXAM_MIN)} onClose={() => setExamInfo(false)} />}
+      {examInfo && <ExamInfoModal guest={!user} rules={examInfo === 'rules'} counts={examCounts} onClose={() => setExamInfo(null)} />}
       {shownCard && <CardModal card={shownCard} onClose={() => setShownCard(null)} />}
       {modal && <ChronoModal chrono={modal.chrono} onSaved={saved} onClose={() => setModal(null)} />}
     </div>
