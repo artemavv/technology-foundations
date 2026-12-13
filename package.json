@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node server/standalone.js",
     "smoke": "node scripts/smoke.mjs",
     "create-admin": "node scripts/create-admin.js",
     "chronos-from-cards": "node scripts/chronos-from-cards.js"

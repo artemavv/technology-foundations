@@ -41,11 +41,11 @@ npm run create-admin -- <login> <password>
 
 (`node scripts/create-admin.js`; it uses `data/app.db`, or `$DB_PATH`.) Choose a strong password: the command accepts any, and warns below 6 characters. Admin accounts are not listed on the accounts page and cannot be deleted or revoked there. When signed in as an admin, every card shows an **E** icon that opens the edit form. Saving rewrites `public/data/cards.json`.
 
-The API (`server/adminApi.js`, with the sessions in `server/accountsApi.js`) is a Vite plugin, so it runs under `npm run dev` and `npm run preview`. The old `ADMIN_LOGIN` / `ADMIN_PASSWORD` variables and the `?login=&password=` URL parameters are no longer used; remove them from `.env.local`.
+The API (`server/adminApi.js`, with the sessions in `server/accountsApi.js`) is a pair of Vite plugins, so it runs under `npm run dev` and `npm run preview`; in production the same handlers run without Vite (see Production server). The old `ADMIN_LOGIN` / `ADMIN_PASSWORD` variables and the `?login=&password=` URL parameters are no longer used; remove them from `.env.local`.
 
 ## Translation management page
 
-As a signed-in admin, open `/translations.html`. It lists all published cards, oldest first, in two columns: a source language and a translation language, chosen in the dropdowns at the top (picking the language already chosen in the other dropdown swaps them). **Edit** under a row turns it into two side-by-side forms with a single **Save**. Title, description and Wikipedia link are edited per language; the date, sources and pictures are shared by all languages, so they are editable in the source form only. Pending cards are not listed. Each non-default language of a card has a translation status, **Completed** or **Pending**, set in its form; pending translations are shown with a light yellow background. English (the default language) is always completed. It is stored as `"langStatus": { "ru": "pending" }` on the card; a language without an entry is completed, so existing data needs no change, and a language with no text has no status. The status only marks the work for admins; the public site shows pending translations like any other. Like the rest of the admin API, it works under `npm run dev` and `npm run preview`.
+As a signed-in admin, open `/translations.html`. It lists all published cards, oldest first, in two columns: a source language and a translation language, chosen in the dropdowns at the top (picking the language already chosen in the other dropdown swaps them). **Edit** under a row turns it into two side-by-side forms with a single **Save**. Title, description and Wikipedia link are edited per language; the date, sources and pictures are shared by all languages, so they are editable in the source form only. Pending cards are not listed. Each non-default language of a card has a translation status, **Completed** or **Pending**, set in its form; pending translations are shown with a light yellow background. English (the default language) is always completed. It is stored as `"langStatus": { "ru": "pending" }` on the card; a language without an entry is completed, so existing data needs no change, and a language with no text has no status. The status only marks the work for admins; the public site shows pending translations like any other. Like the rest of the admin API, it works under `npm run dev`, `npm run preview` and `npm start`.
 
 ## Proposals page
 
@@ -85,7 +85,11 @@ Visitors can register with a login, a nickname (shown in competition tables inst
 
 Behind a reverse proxy the cookie gets the `Secure` flag only if the proxy sends `X-Forwarded-Proto: https` (Apache: `RequestHeader set X-Forwarded-Proto "https"`, needs `mod_headers`), or if `COOKIE_SECURE=1` is set. The proxy must also keep the visitor's `Host` (`ProxyPreserveHost On`) or send `X-Forwarded-Host`, because state-changing requests check that `Origin` matches it.
 
-Run `npm run build && npm run smoke` to test the accounts, chronos and training API against a temporary database.
+Run `npm run smoke` to test the accounts, chronos and training API against a temporary database (it starts the production server below; Telegram notices are switched off for it).
+
+## Production server
+
+`npm start` (`node server/standalone.js`) runs the API with plain Node, without Vite: the handlers of `server/accountsApi.js` and `server/adminApi.js`, in that order. It answers `/api/` only, so a web server in front of it serves the built pages (`npm run build`), `/data` (`public/data`) and `/pictures` (`public/pictures`), and passes `/api` on to it. Start it from the project folder: like under Vite, it reads and writes `data/` (or `$DB_PATH`), `public/data/` and `public/pictures/` there, and nothing else. It listens on `127.0.0.1:4175`; set `PF_HOST` / `PF_PORT` to change that. On `SIGTERM` it stops taking requests and closes the database before it exits. At run time it needs only the `dependencies` (`npm ci --omit=dev`); Vite is needed only to build.
 
 ## Languages
 

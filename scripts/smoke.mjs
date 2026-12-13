@@ -1,7 +1,7 @@
 // Smoke test for the accounts / chronos / training API.
-//   npm run build && npm run smoke
-// Starts `vite preview` on a free port with a throwaway database and a throwaway
-// admin account; it never touches data/app.db, cards or pending cards.
+//   npm run smoke
+// Starts the production API server (server/standalone.js) on a free port with a throwaway
+// database and a throwaway admin account; it never touches data/app.db, cards or pending cards.
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,10 +11,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const PORT = 4300 + Math.floor(Math.random() * 500)
 const BASE = `http://127.0.0.1:${PORT}`
 const dir = mkdtempSync(join(tmpdir(), 'pf-smoke-'))
-const env = { ...process.env, DB_PATH: join(dir, 'app.db'), REGISTER_LIMIT: '50' }
+const env = { ...process.env, DB_PATH: join(dir, 'app.db'), REGISTER_LIMIT: '50', PF_HOST: '127.0.0.1', PF_PORT: String(PORT), TELEGRAM_BOT_TOKEN: '' }
 execFileSync(process.execPath, ['scripts/create-admin.js', 'smoke-admin', 'smoke-admin-password'], { env, stdio: 'ignore' })
 
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+const server = spawn(process.execPath, ['server/standalone.js'], {
   env,
   stdio: ['ignore', 'pipe', 'inherit'],
 })
@@ -56,7 +56,7 @@ async function waitUp() {
       await sleep(250)
     }
   }
-  throw new Error('preview server did not start')
+  throw new Error('api server did not start')
 }
 
 async function run() {
