@@ -1,6 +1,7 @@
 // Vite plugin: user accounts, the memory line (chronos) and training statistics
 // (dev and `vite preview`). Data lives in SQLite (data/app.db, or $DB_PATH).
 //   POST /api/auth/register   { login, password, nickname } -> account is 'pending' until an admin approves it
+//                             (the admin is told on Telegram when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set: notify.js)
 //   POST /api/auth/login      { login, password } -> session cookie; 403 { code: 'pending' } while pending
 //   POST /api/auth/logout
 //   GET  /api/auth/me         { user: { id, login, nickname, isAdmin } | null }
@@ -39,6 +40,7 @@ import { clientIp, parseCookies, parseJsonBody, rateLimiter, send } from './http
 import { adminChronosRoutes, bootstrapChronos, memoryRoutes, syncCardChrono } from './chronosApi.js'
 import { trainingRoutes } from './trainingApi.js'
 import { playersRoutes } from './playersApi.js'
+import { notifyNewRegistration } from './notify.js'
 
 const MAX_PENDING_USERS = 200
 const MIN_PASSWORD = 6
@@ -168,6 +170,7 @@ export default function accountsApi({ dbFile } = {}) {
       }
       throw e
     }
+    notifyNewRegistration({ login, nickname, waiting: waiting + 1 }) // to the admin on Telegram, if configured
     send(res, 201, { status: 'pending' })
   }
 
