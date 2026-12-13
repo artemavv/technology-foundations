@@ -91,6 +91,10 @@ Run `npm run smoke` to test the accounts, chronos and training API against a tem
 
 `npm start` (`node server/standalone.js`) runs the API with plain Node, without Vite: the handlers of `server/accountsApi.js` and `server/adminApi.js`, in that order. It answers `/api/` only, so a web server in front of it serves the built pages (`npm run build`), `/data` (`public/data`) and `/pictures` (`public/pictures`), and passes `/api` on to it. Start it from the project folder: like under Vite, it reads and writes `data/` (or `$DB_PATH`), `public/data/` and `public/pictures/` there, and nothing else. It listens on `127.0.0.1:4175`; set `PF_HOST` / `PF_PORT` to change that. On `SIGTERM` it stops taking requests and closes the database before it exits. At run time it needs only the `dependencies` (`npm ci --omit=dev`); Vite is needed only to build.
 
+## Deploying
+
+`scripts/deploy.sh` puts the committed code (`HEAD`) on the live server; `--dry-run` only shows what would change. It builds and smoke-tests a clean export of the commit, backs up the database, uploads the server code (`server/`, `scripts/`, `src/training.js`, `package.json`, `package-lock.json`; `npm ci --omit=dev` there when the lock file changed), restarts the API service, then uploads the built pages to `public_html/` and checks the site. Content is edited on the live site only: a deploy never writes to `data/`, `public/data/` or `public/pictures/` there, and never uploads `dist/data` or `dist/pictures`. Run `scripts/deploy.sh --help` for its settings (host, folder, service, port, address).
+
 ## Languages
 
 `public/data/languages.json` lists the languages (`[{ "code": "en", "label": "English" }, …]`); the first is the default and the fallback. The seed ships English (default), Russian, Italian, German and Spanish. To add one, append an entry and add a block for its code in `src/strings.js` (interface text; English is used for missing keys).
